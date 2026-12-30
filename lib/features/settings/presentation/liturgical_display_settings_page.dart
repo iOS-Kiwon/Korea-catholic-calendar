@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liturgical_calendar/liturgical_calendar.dart';
 
+import '../../../app/theme/liturgical_colors.dart';
 import '../../calendar/application/calendar_providers.dart';
 import '../../calendar/application/liturgical_display_filter.dart';
 import '../../calendar/data/calendar_service.dart';
-import '../../calendar/presentation/widgets/day_cell.dart';
 
 /// 전례일 표시 방식 선택 + 미리보기.
 class LiturgicalDisplaySettingsPage extends ConsumerWidget {
@@ -73,21 +74,89 @@ class _PreviewRow extends StatelessWidget {
   final CalendarService calendar;
   final LiturgicalDisplayFilter filter;
 
+  static const _weekdays = ['주일', '월', '화', '수', '목', '금', '토'];
+
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final theme = Theme.of(context);
+    final columns = [
+      for (var index = 0; index < _weekdays.length; index++)
+        index < LiturgicalDisplaySettingsPage._sampleDates.length
+            ? LiturgicalDisplaySettingsPage._sampleDates[index]
+            : null,
+    ];
+
+    return Column(
       children: [
-        for (final date in LiturgicalDisplaySettingsPage._sampleDates)
-          Expanded(
-            child: _PreviewCell(calendar: calendar, filter: filter, date: date),
+        Row(
+          children: [
+            for (var index = 0; index < _weekdays.length; index++)
+              Expanded(
+                child: Center(
+                  child: Text(
+                    _weekdays[index],
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: _weekdayColor(
+                        index,
+                        theme.colorScheme.onSurfaceVariant,
+                      ),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            for (var index = 0; index < _weekdays.length; index++)
+              Expanded(
+                child: Center(
+                  child: Text(
+                    '${index + 1}',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: _weekdayColor(index, theme.colorScheme.onSurface),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        const Divider(height: 1),
+        SizedBox(
+          height: 54,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final date in columns)
+                Expanded(
+                  child: date == null
+                      ? const SizedBox.shrink()
+                      : _PreviewLabel(
+                          calendar: calendar,
+                          filter: filter,
+                          date: date,
+                        ),
+                ),
+            ],
           ),
+        ),
       ],
     );
   }
+
+  static Color _weekdayColor(int index, Color normalColor) {
+    if (index == 0) return const Color(0xFFC62828);
+    if (index == 6) return const Color(0xFF1565C0);
+    return normalColor;
+  }
 }
 
-class _PreviewCell extends StatelessWidget {
-  const _PreviewCell({
+class _PreviewLabel extends StatelessWidget {
+  const _PreviewLabel({
     required this.calendar,
     required this.filter,
     required this.date,
@@ -98,18 +167,25 @@ class _PreviewCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final day = calendar.day(date);
     final label = gridLiturgicalLabel(filter, calendar.shortTitleFor(day), day);
-    return SizedBox(
-      height: 72,
-      child: CompactDayCell(
-        day: day,
-        inCurrentMonth: true,
-        isToday: false,
-        isSelected: false,
-        shortTitle: label,
-        hasEvent: false,
-        titleMaxLines: 3,
+    if (label == null) return const SizedBox.shrink();
+    final labelColor = day.color == LiturgicalColor.white
+        ? Colors.black
+        : context.liturgical.of(day.color);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+      child: Text(
+        label,
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: labelColor,
+          height: 1.15,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }
