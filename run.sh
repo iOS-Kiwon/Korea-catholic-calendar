@@ -1,122 +1,96 @@
 #!/usr/bin/env bash
-#
-# 가톨릭 달력 — 실행 스크립트
-#
-# 기본은 release 모드로 실행하므로 "DEBUG" 요소가 없습니다.
-# (참고: 우측 상단 DEBUG 배너는 코드에서 이미 꺼져 있어 debug 모드에서도 안 보입니다.)
-#
-# 사용법:
-#   ./run.sh                    # 연결된 첫 기기에서 실행
-#   ./run.sh ios                # 연결된 첫 iOS 실기기
-#   ./run.sh ios simulator      # 연결된 첫 iOS 시뮬레이터
-#   ./run.sh android            # 연결된 첫 Android 실기기
-#   ./run.sh android simulator  # 연결된 첫 Android 에뮬레이터
-#   ./run.sh all                # iOS + Android 실기기 동시 실행 (백그라운드, 로그: build/run-logs/)
-#   ./run.sh <deviceId>         # 특정 기기 (flutter devices 로 ID 확인)
-#
-# 모드 변경:  MODE=debug ./run.sh ios   (release[기본] | debug | profile)
-# 참고: iOS 시뮬레이터는 release 실행을 지원하지 않아 자동으로 debug 모드로 전환됩니다.
-# Android 에뮬레이터 지정: ANDROID_AVD=Medium_Phone_API_36.1 ./run.sh android simulator
-#
-# 참고: 물리 iOS 기기는 flutter run(디버거 실행)이 구형 iOS+최신 Xcode 조합에서
-# 실패하므로, 자동으로 flutter install(설치 전용)만 수행합니다. 설치 후 홈 화면에서
-# 아이콘을 탭해 실행하세요. (시뮬레이터/안드로이드는 그대로 flutter run)
-#
+# 가톨릭 달력 — 대화형 iOS / Android 실행
 set -uo pipefail
-export PATH="/opt/homebrew/bin:$PATH"
-cd "$(dirname "$0")"
+export PATH="$PATH:$HOME/Programs/flutter/bin:/opt/homebrew/bin"
+cd "$(dirname "$0")" || exit 1
 
-TARGET="${1:-auto}"
-DEVICE_KIND="${2:-device}"
-MODE="${MODE:-release}"
 info() { printf "\033[1;34m[run]\033[0m %s\n" "$*"; }
-warn() { printf "\033[1;33m[run] ⚠ %s\033[0m\n" "$*"; }
-err()  { printf "\033[1;31m[run] ✗ %s\033[0m\n" "$*"; }
+warn() { printf "\033[1;33m[run] !\033[0m %s\n" "$*"; }
+err()  { printf "\033[1;31m[run] x\033[0m %s\n" "$*"; }
+source scripts/mobile-common.sh
 
-ask_bool() { # $1 = env var name, $2 = prompt, $3 = default(true|false)
-  local name="$1" prompt="$2" default="$3" answer="" default_label="N"
-  [ "$default" = "true" ] && default_label="Y"
-  local current="${!name:-}"
-  if [ -n "$current" ]; then
-    printf "%s\n" "$current"
-    return 0
-  fi
-  if [ ! -t 0 ]; then
-    printf "%s\n" "$default"
-    return 0
-  fi
-  while true; do
-    printf "%s" "$prompt (Y/N, 기본 $default_label): " >&2
-    read -r answer
-    case "$answer" in
-      [Yy]*)
-        printf "true\n"
-        return 0
-        ;;
-      [Nn]*|"")
-        printf "false\n"
-        return 0
-        ;;
-      *)
-        warn "Y 또는 N으로 입력해 주세요." >&2
-        ;;
-    esac
-  done
+usage() {
+  cat <<'EOF'
+가톨릭 달력 실행
+  ./run.sh                         플랫폼 → 기기 종류 → 모드 → 광고 → 서버 UI → 버전 선택
+  ./run.sh <대상> [device|simulator] [debug|profile|release]
+  ./run.sh --help
+
+대상: ios | android | auto | all | <deviceId>
+  auto: 연결된 첫 모바일 기기 / all: iOS + Android 실기기 동시 실행
+예:
+  ./run.sh ios simulator debug
+  ./run.sh android device release
+  MODE=debug ADS_ENABLED=false SHOW_REMOTE_STATUS_BADGE=true ./run.sh ios simulator
+
+환경 변수 (지정한 항목은 질문 생략):
+  MODE=debug|profile|release        기본 release
+  ADS_ENABLED=true|false           광고 (기본 true)
+  SHOW_REMOTE_STATUS_BADGE=true|false  서버 상태 UI (기본 false)
+  ANDROID_AVD=<이름>               시작할 Android 에뮬레이터
+  ANDROID_BUILD_NAME=1.1.0 ANDROID_BUILD_NUMBER=22
+  IOS_BUILD_NAME=1.1.0 IOS_BUILD_NUMBER=1
+
+플랫폼별 release_version.properties의 버전을 사용하며, 변경한 버전은 빌드 성공 후 저장합니다.
+iOS 실기기는 호환성을 위해 release로 빌드·설치하고 홈 화면에서 직접 실행합니다.
+iOS 시뮬레이터는 debug로 실행합니다. 터미널이 없으면 질문 없이 기본값을 사용합니다.
+EOF
 }
 
-ADS_ENABLED="$(ask_bool ADS_ENABLED "광고는 표시할까요?" true)"
-SHOW_REMOTE_STATUS_BADGE="$(ask_bool SHOW_REMOTE_STATUS_BADGE "서버 상태 UI를 표시할까요?" false)"
+case "${1:-}" in -h|--help) usage; exit 0 ;; esac
+[ "$#" -le 3 ] || { err "인자가 너무 많습니다."; usage; exit 1; }
+TARGET="${1:-}"
+DEVICE_KIND="${2:-}"
+if [ -n "${3:-}" ]; then MODE="$3"; fi
+case "$DEVICE_KIND" in
+  debug|profile|release)
+    [ -z "${3:-}" ] || { err "실행 모드가 중복되었습니다."; exit 1; }
+    MODE="$DEVICE_KIND"; DEVICE_KIND= ;;
+esac
+if [ -z "$TARGET" ]; then
+  if [ -t 0 ]; then
+    choose_option TARGET '어디에서 실행할까요?' 1 \
+      'ios:iOS' 'android:Android' 'auto:연결된 첫 모바일 기기' \
+      'all:iOS + Android 실기기 동시 실행' 'custom:기기 ID 직접 입력'
+    if [ "$TARGET" = custom ]; then
+      printf '기기 ID (flutter devices에서 확인): ' >&2
+      read_answer TARGET
+      [ -n "$TARGET" ] || { err "기기 ID가 비어 있습니다."; exit 1; }
+    fi
+  else TARGET=auto; fi
+fi
+case "$TARGET" in -*) err "알 수 없는 옵션: $TARGET"; usage; exit 1 ;; esac
+case "$TARGET" in
+  ios|android)
+    if [ -z "$DEVICE_KIND" ]; then
+      if [ -t 0 ]; then
+        choose_option DEVICE_KIND '어떤 기기를 사용할까요?' 1 \
+          'device:연결된 실기기' 'simulator:시뮬레이터 / 에뮬레이터'
+      else DEVICE_KIND=device; fi
+    fi
+    ;;
+  *)
+    [ -z "$DEVICE_KIND" ] || { err "기기 종류는 ios/android 대상에서만 지정하세요."; exit 1; }
+    ;;
+esac
+case "$DEVICE_KIND" in ''|device|simulator) ;; *) err "알 수 없는 기기 종류: $DEVICE_KIND"; exit 1 ;; esac
+if [ -z "${MODE:-}" ]; then
+  if [ -t 0 ]; then
+    choose_option MODE '어떤 모드로 실행할까요?' 2 \
+      'debug:개발 (테스트 광고)' 'release:출시 모드 (실 광고)' 'profile:성능 측정 (테스트 광고)'
+  else MODE=release; fi
+fi
+case "$MODE" in debug|release|profile) ;; *) err "알 수 없는 MODE: $MODE"; exit 1 ;; esac
+command -v flutter >/dev/null 2>&1 || { err "flutter 명령을 찾을 수 없습니다."; exit 1; }
+ask_bool ADS_ENABLED '광고를 표시할까요?' true
+ask_bool SHOW_REMOTE_STATUS_BADGE '서버 상태 UI를 표시할까요?' false
 RUN_DEFINES=(
   --dart-define=ADS_ENABLED="$ADS_ENABLED"
   --dart-define=SHOW_REMOTE_STATUS_BADGE="$SHOW_REMOTE_STATUS_BADGE"
 )
 ANDROID_APP_ID="com.sidore.catholiccalendar"
 IOS_APP_ID="com.sidore.catholiccalendar"
-ANDROID_VERSION_FILE="android/release_version.properties"
-IOS_VERSION_FILE="ios/release_version.properties"
-
-command -v flutter >/dev/null 2>&1 || { err "flutter 명령을 찾을 수 없습니다 (PATH 확인)"; exit 1; }
-
-current_pubspec_version() {
-  sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n 1
-}
-
-read_release_version() {
-  local file="$1"
-  local fallback app_version build_number
-
-  if [ -f "$file" ]; then
-    app_version="$(sed -n 's/^appVersion=//p' "$file" | head -n 1)"
-    build_number="$(sed -n 's/^buildNumber=//p' "$file" | head -n 1)"
-  fi
-
-  if [ -z "${app_version:-}" ] || [ -z "${build_number:-}" ]; then
-    fallback="$(current_pubspec_version)"
-    app_version="${fallback%%+*}"
-    build_number="${fallback#*+}"
-  fi
-
-  if [[ -z "$app_version" || -z "$build_number" || ! "$app_version" =~ ^[0-9]+(\.[0-9]+){2}$ || ! "$build_number" =~ ^[0-9]+$ ]]; then
-    err "버전 형식을 읽을 수 없습니다: $file"
-    exit 1
-  fi
-
-  printf "%s+%s\n" "$app_version" "$build_number"
-}
-
-version_args_for_platform() {
-  local plat="$1" file version app_version build_number
-  case "$plat" in
-    android*) file="$ANDROID_VERSION_FILE" ;;
-    ios*) file="$IOS_VERSION_FILE" ;;
-    *) return 0 ;;
-  esac
-
-  version="$(read_release_version "$file")"
-  app_version="${version%%+*}"
-  build_number="${version#*+}"
-  printf -- "--build-name=%s\n--build-number=%s\n" "$app_version" "$build_number"
-}
+info "실행 설정: 대상=$TARGET / 기기=${DEVICE_KIND:-자동} / 모드=$MODE / 광고=$ADS_ENABLED / 서버 UI=$SHOW_REMOTE_STATUS_BADGE"
 
 android_apk_for_mode() {
   case "$1" in
@@ -306,50 +280,43 @@ ensure_android_simulator() {
 }
 
 # 물리 iOS 기기는 install(설치 전용), 그 외는 flutter run.
-launch() { # $1 = device id, $2 = label, $3 = requested platform(optional)
-  local id="$1" label="$2" requested_platform="${3:-}"
+launch() { # $1 = device id, $2 = label
+  local id="$1" label="$2"
   local meta plat emu run_log status version_label apk_path
-  local -a version_args
+  local version_args=()
   meta="$(device_meta "$id")"
   plat="${meta%% *}"
   emu="${meta##* }"
-  version_label="unknown"
-
-  # flutter devices 메타데이터가 일시적으로 비어도 명시적으로 요청한
-  # 플랫폼을 사용해 release_version.properties의 버전 주입이 빠지지 않도록 한다.
-  if [ -z "$requested_platform" ]; then
-    case "$label" in
-      android*) requested_platform="android" ;;
-      ios*) requested_platform="ios" ;;
-    esac
+  if [[ "$plat" != ios* && "$plat" != android* ]]; then
+    err "모바일 기기 정보를 확인할 수 없습니다: $id (flutter devices를 확인하세요)"
+    return 1
   fi
-  if [ -z "$plat" ]; then
-    plat="$requested_platform"
-  fi
-
-  while IFS= read -r arg; do
-    version_args+=("$arg")
-  done < <(version_args_for_platform "${requested_platform:-$plat}")
-  if [ "${#version_args[@]}" -gt 0 ]; then
-    version_label="${version_args[0]#--build-name=}+${version_args[1]#--build-number=}"
-    info "$label 버전: $version_label"
-  fi
+  prepare_platform_version "$plat" run || return 1
+  case "$plat" in
+    android*) version_args=(--build-name="$ANDROID_BUILD_NAME" --build-number="$ANDROID_BUILD_NUMBER") ;;
+    ios*) version_args=(--build-name="$IOS_BUILD_NAME" --build-number="$IOS_BUILD_NUMBER") ;;
+  esac
+  version_label="${version_args[0]#--build-name=}+${version_args[1]#--build-number=}"
+  info "$label 버전: $version_label"
   if [[ "$plat" == ios* && "$emu" == "false" ]]; then
     info "$label: 물리 iOS 기기 → flutter install (설치 전용)"
     warn "이 기기(구형 iOS + 최신 Xcode)는 flutter run 자동 실행이 실패하므로 install만 수행합니다."
+    [ "$MODE" = release ] || warn "iOS 실기기는 설치 호환성을 위해 release 모드로 빌드합니다."
     info "실기기 설치용 iOS 앱 빌드/서명 중..."
     if ! flutter build ios --release "${RUN_DEFINES[@]}" "${version_args[@]}"; then
       err "iOS 앱 빌드/서명 실패 — Xcode의 Signing & Capabilities 설정을 확인하세요."
       return 1
     fi
+    persist_platform_version ios || return 1
     if flutter install --release -d "$id"; then
       info "설치 완료 ✅  아이폰 홈 화면에서 '가톨릭 달력' 아이콘을 탭해 실행하세요."
     else
       err "설치 실패 — 기기 신뢰/개발자 모드 또는 앱 서명 상태를 확인하세요."
+      return 1
     fi
   else
-    if [[ "$plat" == ios* && "$emu" == "true" && "$MODE" == "release" ]]; then
-      warn "iOS 시뮬레이터는 release 실행을 지원하지 않아 debug 모드로 전환합니다."
+    if [[ "$plat" == ios* && "$emu" == "true" && "$MODE" != "debug" ]]; then
+      warn "iOS 시뮬레이터는 debug 모드로 전환합니다."
       MODE=debug
     fi
     info "$label 실행 (version=$version_label, mode=$MODE, ads=$ADS_ENABLED, serverBadge=$SHOW_REMOTE_STATUS_BADGE, device=$id)"
@@ -359,6 +326,7 @@ launch() { # $1 = device id, $2 = label, $3 = requested platform(optional)
         err "iOS 시뮬레이터 앱 빌드 실패"
         return 1
       fi
+      persist_platform_version ios || return 1
       if ! xcrun simctl install "$id" build/ios/iphonesimulator/Runner.app; then
         err "iOS 시뮬레이터 설치 실패"
         return 1
@@ -379,6 +347,7 @@ launch() { # $1 = device id, $2 = label, $3 = requested platform(optional)
         err "Android APK 빌드 실패"
         return 1
       fi
+      persist_platform_version android || return 1
       if [[ "$emu" == "true" ]]; then
         trim_android_emulator_caches "$id"
       fi
@@ -397,7 +366,6 @@ launch() { # $1 = device id, $2 = label, $3 = requested platform(optional)
       fi
       return "$status"
     fi
-    flutter run --"$MODE" -d "$id" "${RUN_DEFINES[@]}"
   fi
 }
 
@@ -411,13 +379,13 @@ case "$TARGET" in
     if [ -n "$dev" ]; then
       launch "$dev" "auto"
     else
-      warn "모바일 기기를 찾지 못해 Flutter 기본 선택으로 실행합니다. 이 경우 배포 버전을 강제할 수 없습니다."
-      flutter run --"$MODE" "${RUN_DEFINES[@]}"
+      err "연결된 모바일 기기가 없습니다. 실기기를 연결하거나 ./run.sh ios simulator 또는 ./run.sh android simulator를 사용하세요."
+      exit 1
     fi
     ;;
   ios|android)
     if [[ "$DEVICE_KIND" != "device" && "$DEVICE_KIND" != "simulator" ]]; then
-      err "두 번째 인자는 simulator만 사용할 수 있습니다. 예: ./run.sh $TARGET simulator"
+      err "기기 종류는 device 또는 simulator를 사용하세요."
       exit 1
     fi
 
@@ -445,18 +413,25 @@ case "$TARGET" in
     ios_dev="$(pick_device ios device)"
     and_dev="$(pick_device android device)"
     [ -n "${ios_dev}${and_dev}" ] || { err "실행할 iOS/Android 기기가 없습니다"; exit 1; }
+    # 자식 실행 전에 질문을 마친다. 두 플랫폼은 별도 프로세스로 실행한다.
+    if [ -n "$ios_dev" ]; then prepare_platform_version ios run || exit 1; fi
+    if [ -n "$and_dev" ]; then prepare_platform_version android run || exit 1; fi
     mkdir -p build/run-logs
+    pids=()
     if [ -n "$ios_dev" ]; then
-      info "iOS 백그라운드 실행 (device=$ios_dev) → build/run-logs/ios.log"
-      nohup env ADS_ENABLED="$ADS_ENABLED" SHOW_REMOTE_STATUS_BADGE="$SHOW_REMOTE_STATUS_BADGE" MODE="$MODE" ./run.sh ios >build/run-logs/ios.log 2>&1 &
-    else warn "iOS 기기 없음 → 건너뜀"; fi
+      info "iOS 실행 → build/run-logs/ios.log"
+      (launch "$ios_dev" 'ios device' ios) >build/run-logs/ios.log 2>&1 &
+      pids+=("$!")
+    else warn "iOS 기기 없음"; fi
     if [ -n "$and_dev" ]; then
-      info "Android 백그라운드 실행 (device=$and_dev) → build/run-logs/android.log"
-      nohup env ADS_ENABLED="$ADS_ENABLED" SHOW_REMOTE_STATUS_BADGE="$SHOW_REMOTE_STATUS_BADGE" MODE="$MODE" ./run.sh android >build/run-logs/android.log 2>&1 &
-    else warn "Android 기기 없음 → 건너뜀"; fi
-    info "백그라운드 실행 시작. 로그 확인: tail -f build/run-logs/*.log"
-    info "중지: pkill -f 'flutter run'"
-    wait
+      info "Android 실행 → build/run-logs/android.log"
+      (launch "$and_dev" 'android device' android) >build/run-logs/android.log 2>&1 &
+      pids+=("$!")
+    else warn "Android 기기 없음"; fi
+    info "로그 확인: tail -f build/run-logs/*.log"
+    status=0
+    for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+    exit "$status"
     ;;
   *)
     launch "$TARGET" "지정 기기"

@@ -10,28 +10,42 @@
 
 ## ⚡ 빠른 스크립트 (권장)
 
-루트에 헬퍼 스크립트가 있습니다. (기기/툴체인이 없으면 경고 후 건너뜀)
+루트 스크립트를 인자 없이 실행하면 터미널에서 옵션을 순서대로 선택합니다.
+숫자 또는 옵션 이름을 입력하고, Enter를 누르면 표시된 기본값을 사용합니다.
+Ctrl+D로 입력을 끝내면 작업을 취소합니다.
+
+- `./build.sh`: 대상 → 확인용/스토어 출시용 → 광고 → Xcode 열기(iOS) → 플랫폼별 버전
+- `./run.sh`: 플랫폼 → 실기기/시뮬레이터 → 실행 모드 → 광고 → 서버 상태 UI → 플랫폼별 버전
+
+인자나 환경 변수로 지정한 옵션은 묻지 않습니다. 기기 ID 직접 입력과
+자동 기기 선택, 두 플랫폼 동시 실행도 지원합니다.
 
 ```bash
-./build.sh              # Android + iOS 스크린샷/테스트 빌드
-./build.sh android      # Android AAB (광고 ON, 버전 입력 없음)
-./build.sh ios          # iOS no-codesign
-./build.sh aab          # Android AAB만
-./run.sh                          # 연결된 첫 기기에서 실행 (release → DEBUG 없음)
-./run.sh ios                      # 첫 iOS 실기기
+./build.sh              # 메뉴에서 빌드 옵션 선택
+./build.sh android test # 확인용 Android AAB
+./build.sh apk test     # 확인용 Android APK
+./build.sh ios test     # 확인용 iOS 앱 (서명 없음)
+./build.sh all test     # Android AAB + iOS 확인용 앱
+./run.sh                          # 메뉴에서 실행 옵션 선택
+./run.sh ios device release       # 첫 iOS 실기기에 빌드·설치
 ./run.sh ios simulator            # 첫 iOS 시뮬레이터
-./run.sh android                  # 첫 Android 실기기
+./run.sh android device release   # 첫 Android 실기기
 ./run.sh android simulator        # 첫 Android 에뮬레이터 (꺼져 있으면 자동 실행)
 ./run.sh all                      # iOS + Android 실기기 동시 실행 (백그라운드, 로그: build/run-logs/)
 MODE=debug ./run.sh ios simulator # 모드 변경 (release[기본] | debug | profile)
 ANDROID_AVD=Medium_Phone_API_36.1 ./run.sh android simulator # 특정 Android AVD 지정
 ```
 
-`run.sh`는 실행 모드에서도 배포용 버전 파일을 항상 사용합니다. Android는
+`build.sh`와 `run.sh`는 확인용 빌드에서도 플랫폼별 버전 파일을 사용합니다. Android는
 `android/release_version.properties`, iOS는 `ios/release_version.properties`를 읽어
 `--build-name`/`--build-number`로 주입하므로, 앱 안에 표시되는 버전도 배포 빌드와 맞습니다.
 
-모든 모바일 빌드는 광고 ON(`ADS_ENABLED=true`)입니다. debug/profile 실행은 AdMob 정책에
+확인용 빌드와 실행에서는 저장된 버전을 유지하거나 새 앱 버전과 빌드번호를 입력할 수 있습니다.
+새 버전은 해당 플랫폼 빌드에 성공한 뒤 파일에 저장합니다. 빌드 실패 시 기존 값을 유지합니다.
+Xcode의 Version(`MARKETING_VERSION`)만 바꿔도 Flutter 앱 버전은 바뀌지 않으므로,
+iOS 버전은 이 메뉴에서 지정하세요. 예를 들어 앱 버전 `1.1.0`, 빌드번호 `1`을 입력하면 됩니다.
+
+광고 기본값은 ON(`ADS_ENABLED=true`)이며 질문에서 끌 수 있습니다. debug/profile 실행은 AdMob 정책에
 맞춰 Google 테스트 광고 단위를 사용하고, release 빌드만 실 광고 단위를 사용합니다.
 
 ### 원격 API 주소 전환
@@ -87,8 +101,8 @@ flutter run \
   --dart-define=KCC_REMOTE_REFRESH_TTL_HOURS=0
 ```
 
-출시 빌드는 `release` 옵션을 붙입니다. 앱 버전과 빌드번호를 입력하면
-플랫폼별 버전 파일을 갱신한 뒤 심사용 산출물을 빌드합니다.
+출시 빌드는 메뉴에서 선택하거나 `release` 옵션을 붙입니다. 앱 버전과 빌드번호를 입력해
+심사용 산출물을 빌드하고, 성공한 플랫폼의 버전 파일을 갱신합니다.
 Android와 iOS는 서로 다른 버전을 사용할 수 있습니다.
 
 ```bash
@@ -107,8 +121,20 @@ ios/release_version.properties
 Release 버전 입력 규칙:
 
 - 앱 버전은 이전 앱 버전보다 낮게 입력할 수 없습니다.
-- 같은 앱 버전에서는 빌드번호도 이전 빌드번호보다 낮게 입력할 수 없습니다.
-- 앱 버전을 올린 경우에는 새 앱스토어 업데이트 버전으로 보고 빌드번호를 `0`부터 다시 사용할 수 있습니다.
+- Android 빌드번호는 앱 버전과 무관하게 이전 값보다 낮게 입력할 수 없습니다.
+- iOS는 같은 앱 버전에서 빌드번호를 낮출 수 없고, 앱 버전을 올리면 다시 시작할 수 있습니다.
+- 출시 빌드번호 기본값은 현재 값 +1입니다. iOS 앱 버전을 올리면 기본값은 `1`입니다.
+
+터미널 없이 실행하면 질문 없이 기존 기본값(빌드: `all test`, 실행: `auto release`,
+광고 ON, 서버 UI OFF, 저장된 버전)을 사용합니다. 출시 빌드는 버전을 명시해야 합니다.
+다음처럼 환경 변수를 지정하면 터미널에서도 해당 질문을 생략합니다.
+
+```bash
+ADS_ENABLED=true OPEN_XCODE=false IOS_BUILD_NAME=1.1.0 IOS_BUILD_NUMBER=1 ./build.sh ios release
+MODE=debug ADS_ENABLED=false SHOW_REMOTE_STATUS_BADGE=true ./run.sh ios simulator
+```
+
+두 스크립트의 전체 옵션은 `./build.sh --help`, `./run.sh --help`에서 확인할 수 있습니다.
 
 세부 절차/사전 준비는 아래를 참고하세요.
 
@@ -231,10 +257,10 @@ ANDROID_AVD=Medium_Phone_API_36.1 ./run.sh android simulator
 # 산출물: build/app/outputs/bundle/release/app-release.aab
 ```
 
-심사용이 아닌 확인용 AAB만 만들 때는 버전 입력 없이 아래 명령을 사용합니다.
+심사용이 아닌 확인용 AAB만 만들 때는 아래 명령을 사용하고 저장된 버전을 선택합니다.
 
 ```bash
-./build.sh android
+./build.sh android test
 ```
 
 > ⚠️ **릴리스 서명**: `./build.sh ... release`는 `android/key.properties`와 릴리스 keystore가
