@@ -593,8 +593,7 @@ APPLE_APP_ID=6791044471
 # 되살리기 스크립트용 App Store Server API 키
 APPLE_API_KEY_ID=
 APPLE_API_ISSUER_ID=
-# projects/프로젝트ID/subscriptions/kcc-play-support-pull
-GOOGLE_PUBSUB_SUBSCRIPTION=
+GOOGLE_PUBSUB_SUBSCRIPTION=projects/catholic-calendar-7916b/subscriptions/kcc-play-support-pull
 SUPPORT_AGGREGATION_START=2027-01-01T00:00:00+09:00
 ```
 

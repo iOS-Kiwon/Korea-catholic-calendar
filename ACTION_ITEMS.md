@@ -11,7 +11,7 @@ _최종 갱신: 2026-12-31 - 나눔 촛불 화면과 후원 집계 구현 완료
 시안(확정): https://claude.ai/artifact/8iFWtEBjcTi1zBCb6Mqz86
 
 - [x] Google Pub/Sub 주제 `kcc-play-support`, 게시자 권한, 구독 `kcc-play-support-pull` 만들기.
-- [ ] **2026-12-31 중**: Play Console 실시간 알림 연결("모든 일회성 제품" 포함)과 테스트 알림 도착 확인.
+- [x] Play Console 실시간 알림 연결("모든 일회성 제품" 포함)과 테스트 알림 도착 확인.
 - [ ] **2026-12-31 중**: App Store Connect 서버 알림 V2 주소 등록(`https://api.sidore.org/kcc/v1/support/notifications/apple`, 프로덕션과 Sandbox 모두).
 - [ ] Google 서비스 계정: 구독에 "게시/구독 구독자" 권한, Play Console에 초대(재무 데이터 보기, 주문 및 구독 관리), 키를 `ops/secrets/google.json`에 저장.
 - [ ] Apple 앱 내 구입 키를 `ops/secrets/apple-api-key.p8`에 저장.
