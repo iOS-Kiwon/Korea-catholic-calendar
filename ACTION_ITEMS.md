@@ -9,6 +9,7 @@ _최종 갱신: 2026-12-31 - 나눔 촛불 화면과 후원 집계 구현 완료
 
 계획: 앱 `docs/superpowers/plans/2026-12-31-나눔촛불-구현.md`, 서버 `docs/superpowers/plans/2026-12-31-후원집계-서버-구현.md`
 시안(확정): https://claude.ai/artifact/8iFWtEBjcTi1zBCb6Mqz86
+**순서대로 따라 할 문서: [나눔 촛불 배포 할 일](docs/나눔촛불-배포-할일.md)**
 
 - [x] Google Pub/Sub 주제 `kcc-play-support`, 게시자 권한, 구독 `kcc-play-support-pull` 만들기.
 - [x] Play Console 실시간 알림 연결("모든 일회성 제품" 포함)과 테스트 알림 도착 확인.
