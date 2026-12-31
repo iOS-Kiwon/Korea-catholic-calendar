@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:catholic_calendar/features/support/candle_store.dart';
 import 'package:catholic_calendar/features/support/support_models.dart';
 import 'package:catholic_calendar/features/support/support_purchase_mobile.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:in_app_purchase_android/billing_client_wrappers.dart';
@@ -18,6 +19,7 @@ class _FakeIap implements InAppPurchase {
   final autoConsume = <bool>[];
   var restoreCalls = 0;
   var available = true;
+  Object? buyError;
 
   @override
   Stream<List<PurchaseDetails>> get purchaseStream => purchases.stream;
@@ -47,6 +49,7 @@ class _FakeIap implements InAppPurchase {
     required PurchaseParam purchaseParam,
     bool autoConsume = true,
   }) async {
+    if (buyError case final error?) throw error;
     this.autoConsume.add(autoConsume);
     return true;
   }
@@ -244,6 +247,16 @@ void main() {
     expect(await CandleStore().count(), 0);
     expect(consumed, isEmpty);
     expect(types(), [SupportPurchaseEventType.failed]);
+  });
+
+  test('iOS 구매 요청이 중복 거래로 거부되면 안내 문구 표시', () async {
+    final store = await start(isAndroid: false);
+    iap.buyError = PlatformException(code: 'storekit_duplicate_product_object');
+    await store.buy(_productId);
+    await pumpEventQueue();
+    expect(events.single.message, '이전 결제를 마무리하고 있어요. 잠시 후 다시 시도해 주세요.');
+    iap.buyError = PlatformException(code: 'other');
+    await expectLater(store.buy(_productId), throwsA(isA<PlatformException>()));
   });
 
   test('마무리되지 않은 이전 결제 오류는 안내 문구로 바꾸고 복구 재시도', () async {

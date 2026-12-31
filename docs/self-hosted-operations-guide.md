@@ -589,7 +589,7 @@ Apple과 Google이 보내는 결제·환불 알림을 `support_transactions` 표
 
 ```dotenv
 # App Store Connect > 앱 정보 > Apple ID (숫자)
-APPLE_APP_ID=
+APPLE_APP_ID=6791044471
 # 되살리기 스크립트용 App Store Server API 키
 APPLE_API_KEY_ID=
 APPLE_API_ISSUER_ID=

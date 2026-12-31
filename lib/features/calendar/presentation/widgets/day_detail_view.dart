@@ -10,7 +10,7 @@ import '../../../events/presentation/event_display.dart';
 import '../../../events/presentation/event_editor_sheet.dart';
 import '../../../saints/presentation/saint_feast_editor_page.dart';
 import '../../../sharing/event_share_button.dart';
-import '../../../support/presentation/support_sheet.dart';
+import '../../../support/presentation/support_page.dart';
 
 /// 독서 마커(①/②/㉥ …) → 사람이 읽는 라벨.
 const _readingLabels = {
@@ -179,7 +179,7 @@ class DayDetailView extends ConsumerWidget {
             ),
             title: '오늘의 기쁨을 나눠요',
             subtitle: '하느님의 말씀을 전하는 데 함께해주세요',
-            onTap: () => showSupportSheet(context),
+            onTap: () => openSupportPage(context),
           ),
       ],
     );

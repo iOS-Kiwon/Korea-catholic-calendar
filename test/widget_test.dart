@@ -31,6 +31,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liturgical_calendar/liturgical_calendar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:catholic_calendar/features/support/presentation/support_page.dart';
 import 'support/text_clip.dart';
 
 /// A no-op notification service so tests never touch platform channels.
@@ -321,11 +322,7 @@ void main() {
     testWidgets(
       'phone calendar grid labels never clip vertically (배율 $scale, 굵게 $bold)',
       (tester) async {
-        setSystemTextSettings(
-          tester,
-          textScaleFactor: scale,
-          boldText: bold,
-        );
+        setSystemTextSettings(tester, textScaleFactor: scale, boldText: bold);
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.reset);
@@ -921,7 +918,9 @@ void main() {
     expect(find.text('축일'), findsNothing);
   });
 
-  testWidgets('bottom info bar shows 자색 badge for All Souls Day', (tester) async {
+  testWidgets('bottom info bar shows 자색 badge for All Souls Day', (
+    tester,
+  ) async {
     final day = LiturgicalCalendar()
         .day(DateTime(2026, 11, 2))
         .copyWith(title: '죽은 모든 이를 기억하는 위령의 날');
@@ -942,36 +941,37 @@ void main() {
     expect(find.text('축일'), findsNothing);
   });
 
-  testWidgets('bottom info bar badge follows the day color, not celebration color', (
-    tester,
-  ) async {
-    final day = LiturgicalCalendar()
-        .day(DateTime(2026, 7, 16))
-        .copyWith(
-          title: '전례 전용 기념 축일',
-          celebration: const Celebration(
-            id: 'liturgical_only_feast',
-            name: '전례 전용 기념 축일',
-            rank: Rank.feast,
-            color: LiturgicalColor.white,
-            kind: CelebrationKind.sanctorale,
-            precedence: PrecedenceCode.generalFeast,
+  testWidgets(
+    'bottom info bar badge follows the day color, not celebration color',
+    (tester) async {
+      final day = LiturgicalCalendar()
+          .day(DateTime(2026, 7, 16))
+          .copyWith(
+            title: '전례 전용 기념 축일',
+            celebration: const Celebration(
+              id: 'liturgical_only_feast',
+              name: '전례 전용 기념 축일',
+              rank: Rank.feast,
+              color: LiturgicalColor.white,
+              kind: CelebrationKind.sanctorale,
+              precedence: PrecedenceCode.generalFeast,
+            ),
+          );
+
+      await tester.pumpWidget(
+        _wrap(
+          Scaffold(
+            body: DayInfoBar(day: day, onTapDetail: () {}),
           ),
-        );
-
-    await tester.pumpWidget(
-      _wrap(
-        Scaffold(
-          body: DayInfoBar(day: day, onTapDetail: () {}),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('[녹]'), findsOneWidget);
-    expect(find.text('전례 전용 기념 축일'), findsOneWidget);
-    expect(find.text('축일'), findsNothing);
-  });
+      expect(find.text('[녹]'), findsOneWidget);
+      expect(find.text('전례 전용 기념 축일'), findsOneWidget);
+      expect(find.text('축일'), findsNothing);
+    },
+  );
 
   testWidgets('bottom info bar badge ignores displayType and rank heuristics', (
     tester,
@@ -1090,7 +1090,11 @@ void main() {
     // 제목이 두 줄로 넘어가도 배지는 첫 줄에 붙어 있어야 한다.
     const longTitle = '죽은 모든 이를 기억하는 위령의 날 아주 긴 제목';
     await tester.pumpWidget(
-      _wrap(Scaffold(body: DayDetailView(day: day.copyWith(title: longTitle)))),
+      _wrap(
+        Scaffold(
+          body: DayDetailView(day: day.copyWith(title: longTitle)),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -1293,6 +1297,38 @@ void main() {
     // Opens as a pushed full-screen page (not a bottom sheet).
     expect(find.byType(DayDetailPage), findsOneWidget);
   });
+
+  for (final fromDetail in [false, true]) {
+    final origin = fromDetail ? '날짜 상세' : '달력 하단';
+    testWidgets('$origin에서 응원 화면을 열고 돌아와도 선택 날짜 유지', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final page = fromDetail
+          ? DayDetailPage(day: LiturgicalCalendar().day(DateTime(2026, 8, 12)))
+          : CalendarPage(
+              month: const YearMonth(2026, 8),
+              initialSelected: DateTime(2026, 8, 15),
+            );
+      await tester.pumpWidget(_wrap(page));
+      await tester.pumpAndSettle();
+      final date = find.textContaining(fromDetail ? '8월 12일' : '8월 15일');
+      expect(date, findsWidgets);
+
+      final banner = find.text('오늘의 기쁨을 나눠요');
+      await tester.ensureVisible(banner);
+      await tester.tap(banner);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(SupportPage), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(SupportPage), findsNothing);
+      expect(date, findsWidgets);
+    });
+  }
 
   testWidgets('backup notice shows once, when the first add completes', (
     tester,

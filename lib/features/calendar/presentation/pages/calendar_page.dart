@@ -11,7 +11,7 @@ import '../../../ads/ads.dart';
 import '../../../events/presentation/event_editor_sheet.dart';
 import '../../../saints/presentation/saint_feast_editor_page.dart';
 import '../../../settings/presentation/settings_page.dart';
-import '../../../support/presentation/support_sheet.dart';
+import '../../../support/presentation/support_page.dart';
 import '../../application/calendar_providers.dart';
 import '../../application/liturgical_year_cycle_display.dart';
 import '../../data/calendar_service.dart';
@@ -257,7 +257,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   DayInfoBar _infoBar(CalendarService s, {required bool compact}) => DayInfoBar(
     key: _infoBarKey,
     day: s.day(_focusDate),
-    onSupportTap: () => showSupportSheet(context),
+    onSupportTap: () => openSupportPage(context),
     onTapDetail: () => _openDetailPage(s, _focusDate),
   );
 

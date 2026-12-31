@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:in_app_purchase_android/billing_client_wrappers.dart';
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
@@ -34,6 +35,7 @@ class SupportPurchaseStore {
 
   static final instance = SupportPurchaseStore._();
 
+  static const _duplicateTransactionCode = 'storekit_duplicate_product_object';
   static const _unknownStateMessage = '결제 상태를 확인하지 못했습니다.';
 
   final bool _isAndroid;
@@ -129,10 +131,17 @@ class SupportPurchaseStore {
       throw StateError('상품 정보를 불러오지 못했습니다.');
     }
 
-    final started = await _iap.buyConsumable(
-      purchaseParam: PurchaseParam(productDetails: product),
-      autoConsume: !_isAndroid,
-    );
+    final bool started;
+    try {
+      started = await _iap.buyConsumable(
+        purchaseParam: PurchaseParam(productDetails: product),
+        autoConsume: !_isAndroid,
+      );
+    } on PlatformException catch (error) {
+      if (error.code != _duplicateTransactionCode) rethrow;
+      _onUnfinishedPurchase();
+      return;
+    }
     if (!started) {
       _events.add(
         const SupportPurchaseEvent(
@@ -226,7 +235,7 @@ class SupportPurchaseStore {
 
   void _onPurchaseError(IAPError? error) {
     final isUnfinished =
-        error?.code == 'storekit_duplicate_product_object' ||
+        error?.code == _duplicateTransactionCode ||
         error?.message == BillingResponse.itemAlreadyOwned.toString();
     if (!isUnfinished) {
       _emit(
@@ -235,6 +244,10 @@ class SupportPurchaseStore {
       );
       return;
     }
+    _onUnfinishedPurchase();
+  }
+
+  void _onUnfinishedPurchase() {
     _emit(
       SupportPurchaseEventType.failed,
       '이전 결제를 마무리하고 있어요. 잠시 후 다시 시도해 주세요.',
