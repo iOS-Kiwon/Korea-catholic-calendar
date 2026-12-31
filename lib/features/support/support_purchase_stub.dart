@@ -9,6 +9,8 @@ class SupportPurchaseStore {
 
   Stream<SupportPurchaseEvent> get events => const Stream.empty();
 
+  Future<void> start() async {}
+
   Future<List<SupportPurchaseOption>> loadProducts() async {
     return [
       for (final item in supportCatalogItems)

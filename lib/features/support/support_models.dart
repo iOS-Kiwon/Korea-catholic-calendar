@@ -48,7 +48,7 @@ class SupportPurchaseOption {
   final String? disabledReason;
 }
 
-enum SupportPurchaseEventType { completed, canceled, failed }
+enum SupportPurchaseEventType { completed, canceled, failed, pending }
 
 class SupportPurchaseEvent {
   const SupportPurchaseEvent(this.type, this.message);

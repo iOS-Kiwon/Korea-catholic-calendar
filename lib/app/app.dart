@@ -19,6 +19,7 @@ import '../features/events/presentation/backup_notice.dart';
 import '../features/events/presentation/backup_reminder.dart';
 import '../features/events/presentation/event_editor_sheet.dart';
 import '../features/sharing/share_link.dart';
+import '../features/support/support_purchase.dart';
 import '../features/widgets/widget_deep_link.dart';
 import '../features/widgets/widget_snapshot_service.dart';
 import '../features/widgets/widget_sync_throttle.dart';
@@ -70,6 +71,7 @@ class _CatholicCalendarAppState extends ConsumerState<CatholicCalendarApp> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(appMetadataProvider.future);
+      unawaited(SupportPurchaseStore.instance.start());
     });
 
     // 공유 링크 수신: 콜드스타트 1회 + 실행 중 스트림.
