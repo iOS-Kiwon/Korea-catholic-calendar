@@ -146,8 +146,8 @@ ops/launchd/*.plist
 !ops/launchd/*.plist.example
 backups/
 
-# Node.js dependencies for operational scripts
-scripts/node_modules/
+# Node.js dependencies
+node_modules/
 
 ### macOS ###
 # General

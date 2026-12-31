@@ -5,9 +5,12 @@
   "type": "module",
   "description": "Mac mini self-hosted API server for Catholic Calendar",
   "scripts": {
-    "start": "node src/index.js"
+    "start": "node src/index.js",
+    "test": "node --test \"test/*.test.js\""
   },
   "dependencies": {
+    "@apple/app-store-server-library": "^4.0.0",
+    "google-auth-library": "^11.4.1",
     "pg": "^8.16.3"
   },
   "engines": {
