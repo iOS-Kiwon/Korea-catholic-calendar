@@ -581,6 +581,37 @@ node --env-file=../ops/.env import-liturgical-display-rules.mjs --year 2026
 - 현재 관리자별 화면 권한은 분리하지 않았다. 모든 Basic Auth 관리자는 같은 권한을 가진다.
 - 장기적으로는 DB에 직접 붙는 구조보다 API 서버의 관리자 API를 통해 수정하도록 한다.
 
+## 후원 집계
+
+Apple과 Google이 보내는 결제·환불 알림을 `support_transactions` 표에 저장한다. 설정이 없는 스토어는 수신만 꺼지고 나머지 API는 그대로 동작한다.
+
+`ops/.env`에 추가:
+
+```dotenv
+# App Store Connect > 앱 정보 > Apple ID (숫자)
+APPLE_APP_ID=
+# 되살리기 스크립트용 App Store Server API 키
+APPLE_API_KEY_ID=
+APPLE_API_ISSUER_ID=
+# projects/프로젝트ID/subscriptions/kcc-play-support-pull
+GOOGLE_PUBSUB_SUBSCRIPTION=
+SUPPORT_AGGREGATION_START=2027-01-01T00:00:00+09:00
+```
+
+키 파일은 Git에 올리지 않는 `ops/secrets/`에 둔다.
+
+- `ops/secrets/google.json`: Google 서비스 계정 키
+- `ops/secrets/apple-api-key.p8`: App Store Connect의 앱 내 구입 키
+
+서버가 꺼져 있던 동안의 Apple 알림 되살리기. 저장소 루트에서 실행하며 `--apply`가 없으면 확인만 한다.
+
+```bash
+docker compose -f ops/docker-compose.yml --env-file ops/.env exec api \
+  node scripts/support-backfill-apple.mjs --from 2027-01-01
+```
+
+Play Console에서 직접 환불할 때는 "사용 권한 취소"도 함께 선택한다. 선택하지 않으면 환불 알림이 오지 않아 집계에서 빠지지 않는다.
+
 ## 성인(聖人) 데이터 임포트/편집
 
 성인 사전 데이터(maria.catholic.or.kr 성인 목록, 약 6688명)를 Postgres `saints` 테이블에 저장하고

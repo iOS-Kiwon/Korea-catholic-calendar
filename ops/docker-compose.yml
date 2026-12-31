@@ -5,11 +5,14 @@ services:
       dockerfile: server-app/Dockerfile
     env_file:
       - .env
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google.json
     depends_on:
       - db
     restart: unless-stopped
     volumes:
       - ./saint-aliases.json:/app/saint-aliases.json:ro
+      - ./secrets:/run/secrets:ro
     ports:
       - "127.0.0.1:${HOST_API_PORT:-8080}:${API_PORT:-8080}"
 

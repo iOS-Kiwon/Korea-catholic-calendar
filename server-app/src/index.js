@@ -8,6 +8,8 @@ import {
   liturgicalDisplayTitleKey,
 } from './liturgical-display-enrichment.js';
 import { enrichCalendarPayloadWithShortTitles } from './liturgical-short-titles.js';
+import { createSupport } from './support/index.js';
+import { ensureSupportSchema } from './support/schema.js';
 
 const port = Number(process.env.API_PORT || 8080);
 const host = process.env.API_HOST || '0.0.0.0';
@@ -28,6 +30,7 @@ const defaultFeastGiftShopUrl = 'https://m.smartstore.naver.com/amoondal';
 
 const startedAt = new Date();
 const db = createDbPool();
+const support = createSupport({ db, env: process.env });
 
 function createDbPool() {
   if (postgresDb && postgresUser && postgresPassword) {
@@ -345,6 +348,8 @@ async function ensureSchema() {
       CHECK (display_type IN ('liturgy', 'saintFeast'))
     )
   `);
+
+  await ensureSupportSchema(db);
 }
 
 async function initializeStorage() {
@@ -896,6 +901,8 @@ async function handleRequest(req, res) {
     return;
   }
 
+  if (await support.handle(req, res, url)) return;
+
   sendJson(res, 404, { error: 'not_found' });
 }
 
@@ -910,6 +917,7 @@ initializeStorage()
   .then(() => {
     server.listen(port, host, () => {
       console.log(`catholic-calendar server listening on ${host}:${port}`);
+      support.start();
     });
   })
   .catch((error) => {
@@ -919,7 +927,9 @@ initializeStorage()
 
 function shutdown(signal) {
   console.log(`Received ${signal}, shutting down`);
-  server.close(() => {
+  const supportStopped = support.stop();
+  server.close(async () => {
+    await supportStopped;
     if (!db) {
       process.exit(0);
       return;
