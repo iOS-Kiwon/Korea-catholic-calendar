@@ -52,7 +52,8 @@ class _SupportPageState extends ConsumerState<SupportPage> {
     if (next.isLoading) return;
     final count = next.value ?? 0;
     if (_candles != null && count > _candles!) await _scrollToTop();
-    if (mounted) setState(() => _candles = count);
+    if (!mounted || count < (_candles ?? 0)) return;
+    setState(() => _candles = count);
   }
 
   Future<void> _scrollToTop() async {
@@ -306,17 +307,19 @@ class _ProductRow extends StatelessWidget {
         ),
       ],
     );
-    final button = Semantics(
-      label: '${option.item.title} 결제하기',
-      child: FilledButton(
-        style: FilledButton.styleFrom(minimumSize: const Size(92, 44)),
-        onPressed: onPressed,
-        child: busy
-            ? const SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : Text(option.price),
+    final button = MergeSemantics(
+      child: Semantics(
+        label: '${option.item.title} 결제하기',
+        child: FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(92, 44)),
+          onPressed: onPressed,
+          child: busy
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(option.price),
+        ),
       ),
     );
     return Padding(

@@ -208,6 +208,7 @@ class SupportPurchaseStore {
       }
     } catch (error) {
       debugPrint('[KCC support] 결제 마무리 실패: $error');
+      _recovery = null;
     }
   }
 
@@ -250,7 +251,9 @@ class SupportPurchaseStore {
   void _onUnfinishedPurchase() {
     _emit(
       SupportPurchaseEventType.failed,
-      '이전 결제를 마무리하고 있어요. 잠시 후 다시 시도해 주세요.',
+      _isAndroid
+          ? '이전 결제를 마무리하고 있어요. 잠시 후 다시 시도해 주세요.'
+          : '이전 결제가 아직 끝나지 않았어요. 앱을 완전히 닫았다가 다시 열어 주세요.',
     );
     _recovery = null;
     unawaited(start());

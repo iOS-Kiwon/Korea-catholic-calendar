@@ -226,6 +226,14 @@ void main() {
     expect(events, hasLength(2));
   });
 
+  test('소비가 실패하면 화면을 다시 열 때 복구 재시도', () async {
+    final store = await start(isAndroid: true);
+    failConsume = true;
+    await deliver([_purchase('1', PurchaseStatus.purchased)]);
+    await store.loadProducts();
+    expect(iap.restoreCalls, 2);
+  });
+
   test('취소, 실패, 대기는 촛불 없음', () async {
     await start(isAndroid: true);
     await deliver([
@@ -254,7 +262,7 @@ void main() {
     iap.buyError = PlatformException(code: 'storekit_duplicate_product_object');
     await store.buy(_productId);
     await pumpEventQueue();
-    expect(events.single.message, '이전 결제를 마무리하고 있어요. 잠시 후 다시 시도해 주세요.');
+    expect(events.single.message, '이전 결제가 아직 끝나지 않았어요. 앱을 완전히 닫았다가 다시 열어 주세요.');
     iap.buyError = PlatformException(code: 'other');
     await expectLater(store.buy(_productId), throwsA(isA<PlatformException>()));
   });

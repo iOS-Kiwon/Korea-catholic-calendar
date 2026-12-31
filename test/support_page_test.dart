@@ -127,6 +127,31 @@ void main() {
     expect(lit(tester), 2);
   });
 
+  testWidgets('스크롤이 끝나는 순간 두 번째 결제가 와도 2 증가', (tester) async {
+    await show(tester, size: const Size(390, 500));
+    await tester.ensureVisible(find.text(supportDisclosure));
+    await tester.pump();
+    await store.complete('a');
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await store.complete('b');
+    await settle(tester);
+    expect(lit(tester), 2);
+  });
+
+  testWidgets('결제 버튼은 상품 이름과 가격을 함께 낭독', (tester) async {
+    await show(tester);
+    expect(
+      tester.getSemantics(find.text('₩5,500').first),
+      isSemantics(
+        label: '작은 나눔 한 잔 결제하기\n₩5,500',
+        isButton: true,
+        hasTapAction: true,
+      ),
+    );
+  });
+
   testWidgets('취소, 실패, 대기는 촛불 그대로이고 안내 표시', (tester) async {
     await show(tester);
     for (final type in [

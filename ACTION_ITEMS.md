@@ -1,7 +1,7 @@
 # 사용자 확인·작업 목록 (ACTION ITEMS)
 
 당신이 **직접 전달/결정/검토**해야 할 항목. (⚠️ = 반드시 확인)
-_최종 갱신: 2026-12-31 - 나눔 촛불 화면의 결정 항목 추가._
+_최종 갱신: 2026-12-31 - 나눔 촛불 화면과 후원 집계 구현 완료(배포 전). 스토어 설정과 실기기 확인 대기._
 
 ---
 
@@ -10,8 +10,14 @@ _최종 갱신: 2026-12-31 - 나눔 촛불 화면의 결정 항목 추가._
 계획: 앱 `docs/superpowers/plans/2026-12-31-나눔촛불-구현.md`, 서버 `docs/superpowers/plans/2026-12-31-후원집계-서버-구현.md`
 시안(확정): https://claude.ai/artifact/8iFWtEBjcTi1zBCb6Mqz86
 
-- [ ] **2026-12-31 중**: Google Pub/Sub 구독(보관 31일, 만료 없음)과 Play 실시간 알림("모든 일회성 제품" 포함) 켜기.
-- [ ] **2026-12-31 중**: App Store Connect 서버 알림 V2 주소 등록(`https://api.sidore.org/kcc/v1/support/notifications/apple`).
+- [x] Google Pub/Sub 주제 `kcc-play-support`, 게시자 권한, 구독 `kcc-play-support-pull` 만들기.
+- [ ] **2026-12-31 중**: Play Console 실시간 알림 연결("모든 일회성 제품" 포함)과 테스트 알림 도착 확인.
+- [ ] **2026-12-31 중**: App Store Connect 서버 알림 V2 주소 등록(`https://api.sidore.org/kcc/v1/support/notifications/apple`, 프로덕션과 Sandbox 모두).
+- [ ] Google 서비스 계정: 구독에 "게시/구독 구독자" 권한, Play Console에 초대(재무 데이터 보기, 주문 및 구독 관리), 키를 `ops/secrets/google.json`에 저장.
+- [ ] Apple 앱 내 구입 키를 `ops/secrets/apple-api-key.p8`에 저장.
+- [ ] `ops/.env`에 후원 집계 설정 추가(`docs/self-hosted-operations-guide.md`의 "후원 집계").
+- [ ] 서버와 백오피스 배포. Google 알림은 31일만 보관되므로 **2027-01-30 전**.
+- [ ] 실기기 테스트 결제와 환불 확인 후 관리자 페이지에서 횟수 공개 켜기.
 - [ ] 기부금품 모집 등록 대상인지 관할 시·도 또는 변호사에게 문의(조문 미확인).
 - [ ] Play Console에서 직접 환불할 때는 "사용 권한 취소"도 함께 선택(안 하면 집계에서 빠지지 않음).
 
