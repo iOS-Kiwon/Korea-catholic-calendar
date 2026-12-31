@@ -3,6 +3,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import pg from 'pg';
 
+import {
+  isSameOrigin,
+  loadSupportStatus,
+  saveCountVisible,
+  supportStatusPage,
+} from './support-status.js';
+
 const port = Number(process.env.BACKOFFICE_PORT || 3000);
 const host = process.env.BACKOFFICE_HOST || '0.0.0.0';
 const basePath = normalizeBasePath(process.env.BACKOFFICE_BASE_PATH || '/kcc');
@@ -1373,6 +1380,7 @@ function layout(title, content, activeNav = 'calendar') {
         ${navItem(activeNav, 'saints', `${basePath}/saints`, '성인')}
         ${navItem(activeNav, 'app-update', `${basePath}/app-update-policy`, '업데이트 정책')}
         ${navItem(activeNav, 'app-metadata', `${basePath}/app-metadata`, '앱 메타데이터')}
+        ${navItem(activeNav, 'support', `${basePath}/support`, '후원 현황')}
         ${navItem(activeNav, 'audit', `${basePath}/audit-logs`, '감사 로그')}
       </nav>
     </aside>
@@ -1937,6 +1945,39 @@ async function handleAppMetadataSave(req, res) {
   redirect(
     res,
     `${basePath}/app-metadata?message=${encodeURIComponent('앱 메타데이터를 저장했습니다.')}`,
+  );
+}
+
+async function handleSupport(req, res, url) {
+  const currentYear = new Date(Date.now() + 9 * 60 * 60 * 1000).getUTCFullYear();
+  const requestedYear = Number(url.searchParams.get('year'));
+  const year =
+    Number.isInteger(requestedYear) && requestedYear >= 2000 && requestedYear <= 2200
+      ? requestedYear
+      : currentYear;
+  const content = supportStatusPage({
+    basePath,
+    year,
+    status: await loadSupportStatus(db, year),
+    message: url.searchParams.get('message') || '',
+  });
+  sendHtml(res, 200, layout('후원 현황', content, 'support'));
+}
+
+async function handleSupportVisibility(req, res) {
+  if (!isSameOrigin(req)) {
+    sendJson(res, 403, { error: 'invalid_origin' });
+    return;
+  }
+  const form = await readForm(req);
+  const countVisible = form.get('countVisible') === '1';
+  await saveCountVisible(db, countVisible);
+  await logAdminAction(req, 'support_visibility_update', 'app_metadata', 'support', {
+    count_visible: countVisible,
+  });
+  redirect(
+    res,
+    `${basePath}/support?message=${encodeURIComponent('공개 설정을 저장했습니다.')}`,
   );
 }
 
@@ -3149,6 +3190,16 @@ async function handleRequest(req, res) {
 
   if (url.pathname === `${basePath}/app-metadata/save` && req.method === 'POST') {
     await handleAppMetadataSave(req, res);
+    return;
+  }
+
+  if (url.pathname === `${basePath}/support` && req.method === 'GET') {
+    await handleSupport(req, res, url);
+    return;
+  }
+
+  if (url.pathname === `${basePath}/support/visibility` && req.method === 'POST') {
+    await handleSupportVisibility(req, res);
     return;
   }
 
