@@ -137,3 +137,11 @@ test('스토어 설정이 비어 있거나 잘못돼도 경고만 남기고 시�
     assert.ok(warnings.some((m) => m.includes('Google')));
   }
 });
+
+test('후원 표를 만들지 못해도 예외 없이 경고만 남김', async () => {
+  const warnings = [];
+  const db = { query: async () => { throw new Error('view'); } };
+  const support = createSupport({ db, env: {}, log: (m) => warnings.push(m) });
+  await support.prepareStorage();
+  assert.ok(warnings.some((m) => m.includes('storage')));
+});

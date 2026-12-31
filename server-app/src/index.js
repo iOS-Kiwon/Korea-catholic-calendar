@@ -9,7 +9,6 @@ import {
 } from './liturgical-display-enrichment.js';
 import { enrichCalendarPayloadWithShortTitles } from './liturgical-short-titles.js';
 import { createSupport } from './support/index.js';
-import { ensureSupportSchema } from './support/schema.js';
 
 const port = Number(process.env.API_PORT || 8080);
 const host = process.env.API_HOST || '0.0.0.0';
@@ -30,6 +29,9 @@ const defaultFeastGiftShopUrl = 'https://m.smartstore.naver.com/amoondal';
 
 const startedAt = new Date();
 const db = createDbPool();
+db?.on('error', (error) => {
+  console.error('Idle database connection failed', error.code || error.message);
+});
 const support = createSupport({ db, env: process.env });
 
 function createDbPool() {
@@ -349,7 +351,7 @@ async function ensureSchema() {
     )
   `);
 
-  await ensureSupportSchema(db);
+  await support.prepareStorage();
 }
 
 async function initializeStorage() {

@@ -63,12 +63,18 @@ test('부분 환불은 처리 완료된 것만 합산', () => {
   assert.equal(s.fullyRefunded, false);
 });
 
-test('전액 환불과 취소는 남은 금액 0', () => {
-  for (const state of ['REFUNDED', 'CANCELED']) {
-    const s = convert({}, { state });
-    assert.equal(s.refundedKrw, 5500);
-    assert.equal(s.fullyRefunded, true);
-  }
+test('전액 환불은 남은 금액 0', () => {
+  const s = convert({}, { state: 'REFUNDED' });
+  assert.equal(s.paidKrw, 5500);
+  assert.equal(s.refundedKrw, 5500);
+  assert.equal(s.fullyRefunded, true);
+});
+
+test('돈이 나가기 전에 취소된 주문은 결제액과 환불액에 모두 없음', () => {
+  const s = convert({}, { state: 'CANCELED' });
+  assert.equal(s.paidKrw, 0);
+  assert.equal(s.refundedKrw, 0);
+  assert.equal(s.fullyRefunded, true);
 });
 
 test('외화 전액 환불도 환불 여부 유지', () => {
@@ -99,15 +105,16 @@ const purchased = {
   packageName: 'com.sidore.catholiccalendar',
   oneTimeProductNotification: { notificationType: 1, purchaseToken: 'secret-token' },
 };
-const message = (id, data) => ({
+const message = (id, data, publishTime = new Date().toISOString()) => ({
   ackId: `ack-${id}`,
   message: {
     messageId: id,
+    publishTime,
     data: Buffer.from(typeof data === 'string' ? data : JSON.stringify(data)).toString('base64'),
   },
 });
 
-function harness(messages, { purchaseResult = purchase, record } = {}) {
+function harness(messages, { purchaseResult = purchase, orderResult = order, record } = {}) {
   const acked = [];
   const records = [];
   const urls = [];
@@ -125,7 +132,7 @@ function harness(messages, { purchaseResult = purchase, record } = {}) {
           acked.push(...options.data.ackIds);
           return {};
         }
-        if (url.includes('/orders/')) return order;
+        if (url.includes('/orders/')) return orderResult;
         if (purchaseResult instanceof Error) throw purchaseResult;
         return purchaseResult;
       },
@@ -197,6 +204,53 @@ test('해석할 수 없는 메시지는 ack하고 다음 메시지 처리', asyn
   await h.run();
   assert.deepEqual(h.acked, ['ack-1', 'ack-2', 'ack-3']);
   assert.equal(h.records.length, 1);
+});
+
+const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+const voided = {
+  packageName: 'com.sidore.catholiccalendar',
+  voidedPurchaseNotification: {
+    purchaseToken: 't', orderId: 'GPA.1', productType: 2, refundType: 1,
+  },
+};
+
+for (const [name, data, state] of [
+  ['환불 처리 중인 주문', voided, 'PENDING_REFUND'],
+  ['결제됐지만 아직 대기로 보이는 주문', purchased, 'PENDING'],
+  ['전액 환불 알림인데 아직 환불로 보이지 않는 주문', voided, 'PROCESSED'],
+]) {
+  test(`${name}은 ack하지 않고 다시 확인`, async () => {
+    const h = harness([message('1', data)], { orderResult: { ...order, state } });
+    await h.run();
+    assert.deepEqual(h.acked, []);
+    assert.equal(h.records.length, 0);
+  });
+}
+
+test('하루가 지나도 환불 상태가 바뀌지 않으면 그대로 저장하고 ack', async () => {
+  const h = harness([message('1', voided, twoDaysAgo)]);
+  await h.run();
+  assert.equal(h.records.length, 1);
+  assert.deepEqual(h.acked, ['ack-1']);
+});
+
+test('조회할 수 없는 결제는 하루 동안 재시도한 뒤 기록하고 ack', async () => {
+  const purchaseResult = Object.assign(new Error('x'), { status: 404 });
+  const recent = harness([message('1', purchased)], { purchaseResult });
+  await recent.run();
+  assert.deepEqual(recent.acked, []);
+
+  const old = harness([message('1', purchased, twoDaysAgo)], { purchaseResult });
+  await old.run();
+  assert.deepEqual(old.acked, ['ack-1']);
+  assert.ok(old.logs[0].includes('ONE_TIME_PRODUCT_PURCHASED'));
+});
+
+test('권한 오류는 하루가 지나도 ack하지 않음', async () => {
+  const purchaseResult = Object.assign(new Error('x'), { status: 403 });
+  const h = harness([message('1', purchased, twoDaysAgo)], { purchaseResult });
+  await h.run();
+  assert.deepEqual(h.acked, []);
 });
 
 test('조회 오류 로그에 결제 토큰이 없음', async () => {

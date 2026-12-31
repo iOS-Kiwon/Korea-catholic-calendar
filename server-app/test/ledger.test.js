@@ -152,3 +152,25 @@ test('스키마를 두 번 만들어도 기록 유지', async () => {
   await ensureSupportSchema(db);
   assert.equal((await totals(2027)).net, '5000');
 });
+
+test('저장 도중 연결이 끊겨도 프로세스가 유지되고 다음 저장 성공', async () => {
+  const poolErrors = [];
+  db.on('error', (error) => poolErrors.push(error));
+  const breaking = {
+    async connect() {
+      const client = await db.connect();
+      const query = client.query.bind(client);
+      client.query = async (text, values) => {
+        if (String(text).includes('INSERT INTO support_transactions')) {
+          client.query = query;
+          await db.query('SELECT pg_terminate_backend($1)', [client.processID]);
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        return query(text, values);
+      };
+      return client;
+    },
+  };
+  await assert.rejects(recordSnapshot(breaking, snap()));
+  assert.equal(await recordSnapshot(db, snap()), 'saved');
+});

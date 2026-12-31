@@ -6,6 +6,7 @@ import { startGooglePull } from './google.js';
 import { createSupportHandler } from './http.js';
 import { recordSnapshot } from './ledger.js';
 import { packageName } from './products.js';
+import { ensureSupportSchema } from './schema.js';
 
 const defaultAggregationStart = '2027-01-01T00:00:00+09:00';
 const googleScopes = [
@@ -24,6 +25,13 @@ export function createSupport({ db, env, log = console.warn }) {
       appleVerifier,
       aggregationStart: aggregationStartFromEnv(env, log),
     }),
+    async prepareStorage() {
+      try {
+        await ensureSupportSchema(db);
+      } catch (error) {
+        log(`Support storage is unavailable: ${error.message}`);
+      }
+    },
     start() {
       if (!db || !googleEnabled) return;
       pull = startGooglePull({

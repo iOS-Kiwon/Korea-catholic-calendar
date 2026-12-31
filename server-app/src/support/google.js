@@ -3,14 +3,17 @@ import { supportProductIds } from './products.js';
 const publisherApi = 'https://androidpublisher.googleapis.com/androidpublisher/v3';
 const pubsubApi = 'https://pubsub.googleapis.com/v1';
 const subscriptionProductType = 1;
+const fullRefundType = 1;
+const retryLimitMs = 24 * 60 * 60 * 1000;
 
 export function googlePurchaseToSnapshot({ purchase, order, observedAt, eventKey, eventType }) {
   const item = purchase.productLineItem?.[0];
   if (!item || !supportProductIds.has(item.productId)) return null;
 
   const reviewReason = googleReviewReason(item.productOfferDetails, order.total);
-  const paidKrw = reviewReason ? 0 : wonAmount(order.total);
-  const fullyRefunded = order.state === 'REFUNDED' || order.state === 'CANCELED';
+  const canceledBeforeCharge = order.state === 'CANCELED';
+  const paidKrw = reviewReason || canceledBeforeCharge ? 0 : wonAmount(order.total);
+  const fullyRefunded = order.state === 'REFUNDED' || canceledBeforeCharge;
 
   return {
     platform: 'android',
@@ -59,7 +62,7 @@ export async function pullOnce(options) {
   let completed = 0;
   for (const { ackId, message } of receivedMessages) {
     try {
-      await processMessage(message, options);
+      await processMessage(message, { ...options, log });
       await request(`${pubsubApi}/${subscription}:acknowledge`, {
         method: 'POST',
         data: { ackIds: [ackId] },
@@ -72,10 +75,20 @@ export async function pullOnce(options) {
   return completed;
 }
 
-async function processMessage(message, { request, record, packageName }) {
-  const event = parseEvent(message, packageName);
+async function processMessage(message, options) {
+  const event = parseEvent(message, options.packageName);
   if (!event) return;
 
+  const isOld = Date.now() - Date.parse(message.publishTime) > retryLimitMs;
+  try {
+    await processEvent(event, message.messageId, isOld, options);
+  } catch (error) {
+    if (!isOld || error.status !== 404) throw error;
+    options.log(`Google support message dropped after 404: ${event.type}`);
+  }
+}
+
+async function processEvent(event, messageId, isOld, { request, record, packageName }) {
   const observedAt = new Date();
   const app = `${publisherApi}/applications/${packageName}`;
   const purchase = await request(
@@ -85,16 +98,24 @@ async function processMessage(message, { request, record, packageName }) {
   if (!orderId || purchase.purchaseStateContext?.purchaseState === 'PENDING') return;
 
   const order = await request(`${app}/orders/${encodeURIComponent(orderId)}`);
+  if (!isOld && isUnsettled(order, event)) {
+    throw Object.assign(new Error('order is not settled'), { code: 'ORDER_NOT_SETTLED' });
+  }
   if (order.state === 'PENDING') return;
 
   const snapshot = googlePurchaseToSnapshot({
     purchase,
     order: { ...order, orderId },
     observedAt,
-    eventKey: `google:${message.messageId}`,
+    eventKey: `google:${messageId}`,
     eventType: event.type,
   });
   if (snapshot) await record(snapshot);
+}
+
+function isUnsettled(order, event) {
+  if (order.state === 'PENDING' || order.state === 'PENDING_REFUND') return true;
+  return event.fullRefund && order.state !== 'REFUNDED' && order.state !== 'CANCELED';
 }
 
 function parseEvent(message, packageName) {
@@ -119,6 +140,7 @@ function parseEvent(message, packageName) {
     return {
       purchaseToken: voided.purchaseToken,
       orderId: voided.orderId,
+      fullRefund: voided.refundType === fullRefundType,
       type: 'VOIDED_PURCHASE',
     };
   }

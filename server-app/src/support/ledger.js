@@ -2,6 +2,9 @@ const koreaOffsetMs = 9 * 60 * 60 * 1000;
 
 export async function recordSnapshot(db, snapshot) {
   const client = await db.connect();
+  let connectionError;
+  const onError = (error) => { connectionError = error; };
+  client.on('error', onError);
   try {
     await client.query('BEGIN');
     const result = await client.query(
@@ -49,10 +52,13 @@ export async function recordSnapshot(db, snapshot) {
     await client.query('COMMIT');
     return result.rowCount === 0 ? 'stale' : 'saved';
   } catch (error) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch((rollbackError) => {
+      connectionError ??= rollbackError;
+    });
     throw error;
   } finally {
-    client.release();
+    client.off('error', onError);
+    client.release(connectionError);
   }
 }
 
